@@ -15,8 +15,8 @@ export function validarPedido(body) {
   if (!Number.isInteger(dias) || dias < 1 || dias > 14) throw falhaRoteiro('dias deve ser um inteiro entre 1 e 14.');
   if (!Number.isInteger(pessoas) || pessoas < 1 || pessoas > 100) throw falhaRoteiro('pessoas deve ser um inteiro entre 1 e 100.');
   const inicio = minutos(horaInicio), fim = minutos(horaFim);
-  if (fim - inicio < 120 || inicio > 13 * 60 || fim < 12 * 60) {
-    throw falhaRoteiro('Reserve pelo menos duas horas no mesmo dia, incluindo um horário de almoço entre 11h e 14h.');
+  if (fim - inicio < 120) {
+    throw falhaRoteiro('Reserve pelo menos duas horas, com o término depois do início no mesmo dia.');
   }
   if (!['a_pe', 'carro'].includes(transporte)) throw falhaRoteiro('transporte deve ser a_pe ou carro.');
   if (!Array.isArray(interesses) || interesses.length > 20 || interesses.some(x => typeof x !== 'string' || !x.trim() || x.length > 80)) throw falhaRoteiro('interesses deve ser uma lista de textos (até 20).');

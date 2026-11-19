@@ -7,6 +7,7 @@ import session from 'express-session';
 import { criarSessionStore } from './config/sessionStore.js';
 import mongoose from 'mongoose';
 import cors from 'cors';
+import { randomBytes } from 'node:crypto';
 
 //Configurations
 export async function criarApp() {
@@ -25,7 +26,7 @@ app.use(cors({
 
 //Sessions and cookies
 app.use(session({
-  secret: 'key-app-seguranca-para-mulheres',
+  secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
   resave: false,
   saveUninitialized:false,
   store,

@@ -122,7 +122,12 @@ export const getFavoritosDetalhados = async (req, res, next) => {
       success: true,
       total: favoritosCompletos.length,
       ids: user.favoritos,
-      favoritos: favoritosCompletos.map(pontoResponse),
+      favoritos: favoritosCompletos.map(ponto => {
+        const resposta = pontoResponse(ponto);
+        if (req.query.resumo !== 'true') return resposta;
+        const { historiaLonga, dicas, ...resumo } = resposta;
+        return resumo;
+      }),
     });
   } catch (err) {
     next(err);

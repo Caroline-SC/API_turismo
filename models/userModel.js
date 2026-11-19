@@ -30,6 +30,7 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    authVersion: { type: Number, default: 0 },
     favoritos: {
       type: [String], // TODO: alterar futuramente para o Schema/ObjectId do tipo específico
       default: [],
@@ -48,6 +49,12 @@ const userSchema = new mongoose.Schema(
     toJSON: {
       transform: function (doc, ret) {
         delete ret.password_hash;
+        delete ret.authVersion;
+        // Redact legacy fields that may remain in older accounts after removal.
+        delete ret.resetPasswordHash;
+        delete ret.resetPasswordExpires;
+        delete ret.resetPasswordRequestedAt;
+        delete ret.resetPasswordAttempts;
         return ret;
       },
     },

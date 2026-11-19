@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import User from '../models/userModel.js';
 import express from 'express';
 import { avancarProgresso, resumoRoteiro } from '../services/roteiroProgress.js';
 import { criarNavegacao } from '../services/roteiroNavigation.js';
@@ -45,7 +46,8 @@ test('rotas reais usam cache e deduplicação, e falhas não viram linha reta', 
 });
 test('HTTP: progresso exige sessão e dono, rejeita versão antiga e não revela trajeto de outro usuário', async () => {
   const dono = '507f1f77bcf86cd799439011', outro = '507f1f77bcf86cd799439012', id = '507f1f77bcf86cd799439013';
-  const originais = { find: Roteiro.findOne, update: Roteiro.findOneAndUpdate };
+  const originais = { find: Roteiro.findOne, update: Roteiro.findOneAndUpdate, exists: User.exists };
+  User.exists = async () => true;
   let progresso;
   Roteiro.findOne = async filtro => filtro.usuario === dono ? { _id: id, plano, progresso } : null;
   Roteiro.findOneAndUpdate = async (filtro, update) => { assert.equal(filtro.usuario, dono); progresso = update.$set.progresso; return { progresso }; };
@@ -63,5 +65,5 @@ test('HTTP: progresso exige sessão e dono, rejeita versão antiga e não revela
     assert.equal(progresso.status, 'em_trajeto');
     assert.equal((await fetch(url + '/progresso', pedido(dono))).status, 409);
     assert.equal((await fetch(url + '/trajeto', { ...pedido(outro), method: 'POST' })).status, 404);
-  } finally { await new Promise(resolve => servidor.close(resolve)); Roteiro.findOne = originais.find; Roteiro.findOneAndUpdate = originais.update; }
+  } finally { await new Promise(resolve => servidor.close(resolve)); Roteiro.findOne = originais.find; Roteiro.findOneAndUpdate = originais.update; User.exists = originais.exists; }
 });

@@ -88,7 +88,9 @@ por um estabelecimento real antes de usar):
 `pontosObrigatorios`, `origem`, `comerciais`, `interesses` são opcionais.
 Use IDs existentes de `/api/pontos`. Dias: 1–14; pessoas: 1–100; catálogo: até
 150 atrações; restaurantes: até 20. Horários no mesmo dia, duração mínima de
-duas horas, com janela para almoço entre 11h e 14h. Não repete atrações entre
+duas horas. A pausa de restaurante só entra quando o intervalo diário tem
+sobreposição com 12h–13h (`início < 13:00` e `fim > 12:00`). Assim, 09h–12h,
+13h–17h e passeios à noite não recebem pausa de almoço. Não repete atrações entre
 dias. Sem origem, começa na primeira parada; não inclui retorno ao hotel.
 
 ## Dados para o frontend
@@ -111,7 +113,8 @@ frontend. Links de cada trecho evitam limites de waypoints em dispositivos.
 
 ## Almoço, preços e tempo
 
-Todo dia reserva uma parada comercial de almoço, próxima do meio-dia, com 60
+Quando a janela diária passa por 12h–13h, reserva uma parada comercial de almoço,
+próxima do meio-dia, com 60
 minutos base. Quando `comerciais` contém restaurantes, seleciona um próximo e
 contabiliza o deslocamento. **Sem restaurantes, é apenas uma reserva de almoço
 na região, não um estabelecimento real confirmado**: `localConfirmado=false`,

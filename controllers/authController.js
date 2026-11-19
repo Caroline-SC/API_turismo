@@ -16,6 +16,7 @@ export const login = async (req, res, next) => {
     req.session.userEmail = user.email;
     req.session.userName = user.name;
     req.session.isLoggedIn = true;
+    req.session.authVersion = user.authVersion || 0;
 
     await new Promise((resolve, reject) => {
       req.session.save((err) => {
@@ -69,7 +70,8 @@ export const checkAuth = async (req, res, next) => {
     if (req.session && req.session.isLoggedIn) {
       const user = await User.findById(req.session.userId).select('-password_hash');
 
-      if (!user) {
+      if (!user || (user.authVersion || 0) !== (req.session.authVersion || 0)) {
+        req.session.isLoggedIn = false;
         return res.json({
           success: true,
           isLoggedIn: false,

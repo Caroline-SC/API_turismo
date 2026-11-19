@@ -62,6 +62,24 @@ test('grupo maior aumenta permanência; preços desconhecidos não viram zero', 
   assert.equal(semDados.dias[0].paradas.find(p => p.tipo === 'almoco').localConfirmado, false);
 });
 
+test('restaurante só entra quando a janela diária cruza 12h–13h, incluindo os limites exatos', async () => {
+  const lista = pontos.slice(0, 3).map(p => ({ ...p, gratuito: true }));
+  for (const [horaInicio, horaFim, esperado] of [
+    ['08:00', '11:00', 0], ['09:00', '12:00', 0], ['13:00', '17:00', 0], ['18:00', '21:00', 0],
+    ['10:00', '13:00', 1], ['12:00', '15:00', 1], ['12:30', '15:00', 1], ['10:01', '12:01', 1],
+  ]) {
+    const plano = await gerar({ dias: 1, pessoas: 1, horaInicio, horaFim }, lista);
+    const dia = plano.dias[0];
+    assert.equal(dia.paradas.filter(p => p.tipo === 'almoco').length, esperado, `${horaInicio}–${horaFim}`);
+    assert.ok(dia.paradas.every(p => minute(p.inicio) >= minute(horaInicio) && minute(p.fim) <= minute(horaFim)));
+    if (!esperado) {
+      assert.equal(dia.custoConhecido, 0);
+      assert.ok(!dia.trechos.some(t => t.destinoId.startsWith('comercial:')));
+      assert.ok(!plano.avisos.some(a => a.includes('Almoço reservado')));
+    }
+  }
+});
+
 test('interesses e proximidade influenciam a seleção', async () => {
   const lista = pontos.map((p, i) => ({ ...p, categorias: i === 11 ? ['praia'] : ['historico'], latitude: i === 10 ? -13.8 : p.latitude }));
   const plano = await gerar({ dias: 1, interesses: ['praia'] }, lista);
@@ -128,15 +146,18 @@ test('HTTP: geração salva no dono da sessão; leitura e exclusão isoladas por
     await new Promise(resolve => server.once('listening', resolve));
     const url = `http://127.0.0.1:${server.address().port}/api/roteiros`;
     assert.equal((await fetchOriginal(url)).status, 401);
-    const r = await fetchOriginal(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': dono }, body: JSON.stringify({ ...base, dias: 1, usuario: outro }) });
+    const r = await fetchOriginal(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': dono }, body: JSON.stringify({ ...base, dias: 1, usuario: outro, nome: '  Férias em Salvador  ' }) });
     assert.equal(r.status, 201, await r.clone().text());
     assert.equal((await r.json()).roteiro.usuario, dono);
+    assert.equal(salvo.nome, 'Férias em Salvador');
     assert.equal(salvo.plano.motor, 'python_random_forest_com_beam_search');
     assert.equal(salvo.plano.modelo.modelo, 'RandomForestRegressor');
-    const repetido = await fetchOriginal(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': dono }, body: JSON.stringify({ ...base, dias: 1, usuario: outro }) });
+    const repetido = await fetchOriginal(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-test-user': dono }, body: JSON.stringify({ ...base, dias: 1, usuario: outro, nome: 'Férias em Salvador' }) });
     assert.equal(repetido.status, 201, await repetido.clone().text());
     assert.equal(salvo.plano.dias[0].paradas.find(p => p.tipo === 'atracao').custoGrupo, 60);
-    assert.equal((await fetchOriginal(`${url}/${id}`, { headers: { 'x-test-user': dono } })).status, 200);
+    const leitura = await fetchOriginal(`${url}/${id}`, { headers: { 'x-test-user': dono } });
+    assert.equal(leitura.status, 200);
+    assert.equal((await leitura.json()).roteiro.nome, 'Férias em Salvador');
     assert.equal((await fetchOriginal(`${url}/${id}`, { headers: { 'x-test-user': outro } })).status, 404);
     assert.equal((await fetchOriginal(`${url}/${id}`, { method: 'DELETE', headers: { 'x-test-user': outro } })).status, 404);
     assert.equal((await fetchOriginal(`${url}/${id}`, { method: 'DELETE', headers: { 'x-test-user': dono } })).status, 200);

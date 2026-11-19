@@ -14,6 +14,7 @@ function programar(ordem, pedido, roteador) {
   const inicio = minutos(pedido.horaInicio), fim = minutos(pedido.horaFim);
   const fatorGrupo = 1 + Math.min(0.5, (pedido.pessoas - 1) * 0.025);
   const almocoMin = Math.ceil(60 * fatorGrupo);
+  const incluirAlmoco = inicio < 13 * 60 && fim > 12 * 60;
   const alvo = Math.min(Math.max(720, inicio), fim - almocoMin);
   let agora = inicio, atual = pedido.origem, alimentado = false;
   const paradas = [], trechos = [];
@@ -47,7 +48,7 @@ function programar(ordem, pedido, roteador) {
     const duracao = Math.ceil((ponto.tempoVisitaMinutos || 60) * fatorGrupo);
     const t = atual ? roteador.trecho(atual, ponto) : { duracaoMinutos: 0 };
     if (!t) return null;
-    if (!alimentado && agora + t.duracaoMinutos + duracao > alvo) {
+    if (incluirAlmoco && !alimentado && agora + t.duracaoMinutos + duracao > alvo) {
       if (!almocar(ponto)) return null;
     }
     if (!mover(ponto) || agora + duracao > fim) return null;
@@ -58,7 +59,7 @@ function programar(ordem, pedido, roteador) {
     agora += duracao;
     atual = ponto;
   }
-  if (!alimentado && !almocar(ordem.at(-1))) return null;
+  if (incluirAlmoco && !alimentado && !almocar(ordem.at(-1))) return null;
   return { paradas, trechos, horaInicio: pedido.horaInicio, horaFim: hora(agora), minutosLivres: fim - agora };
 }
 
@@ -105,7 +106,7 @@ export function planejarRoteiro(pontos, pedido, roteador, recomendacao = null) {
       beam = proximos.sort((a, b) => b.score - a.score).slice(0, 24);
       if (!beam.length) break;
     }
-    if (!melhor) throw falhaRoteiro(`Não foi possível montar o dia ${dia} com almoço e visitas nos horários informados. Amplie o horário ou reduza as exigências.`, 422);
+    if (!melhor) throw falhaRoteiro(`Não foi possível montar o dia ${dia} nos horários informados. Amplie o horário ou reduza as exigências.`, 422);
     for (const p of melhor.ordem) { usados.add(p.id); obrigatorios.delete(p.id); }
     const { paradas, trechos } = melhor.agenda;
     for (const parada of paradas) {

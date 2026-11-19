@@ -5,6 +5,8 @@ import { setTimeout as esperar } from 'node:timers/promises';
 import { criarGateway } from './config/startupGateway.js';
 import { once } from 'node:events';
 
+const PORT = process.env.PORT || 5000;
+
 let aplicativo = null;
 const encerramento = new AbortController();
 const server = criarGateway({ obterApp: () => aplicativo, bancoPronto: () => mongoose.connection.readyState === 1 })
