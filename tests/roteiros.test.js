@@ -96,6 +96,24 @@ test('pontuações do modelo realmente alteram a escolha das atrações', async 
   assert.ok(plano.dias[0].pontosIds.includes('p5'));
 });
 
+test('encaixa Dique de manhã, praia até as 15h e Farol no fim da tarde', async () => {
+  const lista = [
+    { ...pontos[0], nome: 'Dique do Tororó', imagemUrl: 'https://example.com/dique.jpg' },
+    { ...pontos[1], nome: 'Praia do Porto da Barra', categorias: ['praia'] },
+    { ...pontos[2], nome: 'Farol da Barra', categorias: ['praia', 'historico'] },
+  ];
+  const pedido = { dias: 1, pontosObrigatorios: lista.map(p => p.id) };
+  const plano = await gerar(pedido, lista);
+  const [dique, praia, farol] = lista.map(p => plano.dias[0].paradas.find(x => x.pontoId === p.id));
+  assert.ok(dique.inicio < '12:00');
+  assert.equal(dique.imagemUrl, lista[0].imagemUrl);
+  assert.ok(praia.inicio >= '07:00' && praia.fim <= '15:00');
+  assert.ok(farol.inicio >= '16:30');
+  const semNoite = await gerar({ ...pedido, horaFim: '16:00' }, lista);
+  assert.ok(semNoite.dias[0].paradas.find(p => p.pontoId === farol.pontoId).fim <= '16:00');
+  await assert.rejects(gerar({ dias: 1, pontosObrigatorios: [praia.pontoId], horaInicio: '15:00', horaFim: '18:00' }, lista), { status: 422 });
+});
+
 test('rejeita parâmetros, obrigatórios inválidos e planos impossíveis', async () => {
   for (const body of [{ dias: 0 }, { dias: 1.5 }, { pessoas: 0 }, { horaInicio: '25:00' }, { horaFim: '10:00' }, { horaInicio: '22:00', horaFim: '02:00' }, { interesses: 'historico' }, { comerciais: [{ nome: 'X', latitude: null }] }]) {
     assert.throws(() => validarPedido({ ...base, ...body }), { status: 400 });

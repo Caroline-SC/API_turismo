@@ -2,6 +2,8 @@ import express from 'express';
 import userRouter from './routes/userRoutes.js';
 import pontosRouter from './routes/pontosRoutes.js';
 import roteiroRouter from './routes/roteiroRoutes.js';
+import comentariosRouter from './routes/comentariosRoutes.js';
+import { criarRotasAvatar } from './routes/avatarRoutes.js';
 import { errorHandler, notFound } from './middlewares/errorHandler.js';
 import session from 'express-session';
 import { criarSessionStore } from './config/sessionStore.js';
@@ -13,8 +15,6 @@ import { randomBytes } from 'node:crypto';
 export async function criarApp() {
 const store = await criarSessionStore(mongoose.connection.getClient());
 const app = express();
-app.use(express.urlencoded({ extended: true }));
-app.use(express.json());
 app.get('/api/health', (req, res) => res.json({ success: true, database: mongoose.connection.readyState === 1 ? 'connected' : 'unavailable' }));
 
 app.use(cors({
@@ -40,6 +40,11 @@ app.use(session({
 }));
   
 //Routes
+// Comentários usam um limite próprio por rota para o envio de fotos.
+app.use('/api/pontos/:pontoId/comentarios', comentariosRouter);
+app.use('/api/users/profile/avatar', criarRotasAvatar());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
 app.use('/api/users',userRouter);
 app.use('/api/pontos', pontosRouter);
 app.use('/api/roteiros', roteiroRouter);

@@ -31,6 +31,7 @@ export const login = async (req, res, next) => {
       user: {
         id: user._id,
         name: user.name,
+        avatarUrl: user.avatarUrl ?? null,
         email: user.email,
         favoritos: user.favoritos,
         interesses: user.interesses,
@@ -85,6 +86,7 @@ export const checkAuth = async (req, res, next) => {
         user: {
           id: user._id,
           name: user.name,
+          avatarUrl: user.avatarUrl ?? null,
           email: user.email,
           favoritos: user.favoritos,
           interesses: user.interesses,

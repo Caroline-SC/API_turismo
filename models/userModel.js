@@ -31,6 +31,7 @@ const userSchema = new mongoose.Schema(
       required: true,
     },
     authVersion: { type: Number, default: 0 },
+    avatarUrl: { type: String, default: null },
     favoritos: {
       type: [String], // TODO: alterar futuramente para o Schema/ObjectId do tipo específico
       default: [],

@@ -9,14 +9,24 @@ const categoria = s => {
 };
 const hora = n => `${String(Math.floor(n / 60)).padStart(2, '0')}:${String(n % 60).padStart(2, '0')}`;
 const dinheiro = n => Math.round(n * 100) / 100;
+const FIM_PRAIA = 15 * 60;
+const ALVO_FAROL = 16 * 60 + 30;
 
-function programar(ordem, pedido, roteador) {
+function perfilHorario(ponto) {
+  const nome = normalizar(ponto.nome);
+  if (nome.includes('dique do tororo')) return 'manha';
+  if (nome.includes('farol da barra') || nome.includes('forte de santo antonio da barra')) return 'fimDeTarde';
+  if (nome.startsWith('praia ') || ponto.categorias?.some(c => categoria(c) === 'praia')) return 'praia';
+  return null;
+}
+
+function programar(ordem, pedido, roteador, perfis, esperarFarol = false) {
   const inicio = minutos(pedido.horaInicio), fim = minutos(pedido.horaFim);
   const fatorGrupo = 1 + Math.min(0.5, (pedido.pessoas - 1) * 0.025);
   const almocoMin = Math.ceil(60 * fatorGrupo);
   const incluirAlmoco = inicio < 13 * 60 && fim > 12 * 60;
   const alvo = Math.min(Math.max(720, inicio), fim - almocoMin);
-  let agora = inicio, atual = pedido.origem, alimentado = false;
+  let agora = inicio, atual = pedido.origem, alimentado = false, qualidadeHorario = 0;
   const paradas = [], trechos = [];
   function mover(local) {
     if (!atual || atual.id === local.id || (atual.latitude === local.latitude && atual.longitude === local.longitude)) return true;
@@ -46,21 +56,30 @@ function programar(ordem, pedido, roteador) {
   }
   for (const ponto of ordem) {
     const duracao = Math.ceil((ponto.tempoVisitaMinutos || 60) * fatorGrupo);
+    const perfil = perfis.get(ponto.id);
+    const inicioIdeal = perfil === 'praia' ? 7 * 60 : perfil === 'fimDeTarde' && esperarFarol && ponto === ordem.at(-1) ? ALVO_FAROL : 0;
     const t = atual ? roteador.trecho(atual, ponto) : { duracaoMinutos: 0 };
     if (!t) return null;
-    if (incluirAlmoco && !alimentado && agora + t.duracaoMinutos + duracao > alvo) {
+    if (incluirAlmoco && !alimentado && Math.max(agora + t.duracaoMinutos, inicioIdeal) + duracao > alvo) {
       if (!almocar(ponto)) return null;
     }
-    if (!mover(ponto) || agora + duracao > fim) return null;
+    if (!mover(ponto)) return null;
+    const chegada = agora;
+    agora = Math.max(agora, inicioIdeal);
+    if (agora + duracao > (perfil === 'praia' ? Math.min(fim, FIM_PRAIA) : fim)) return null;
+    if (perfil === 'manha') qualidadeHorario += Math.max(0, 45 - Math.max(0, agora - 9 * 60) / 4);
+    if (perfil === 'fimDeTarde') qualidadeHorario += Math.max(0, 80 - Math.abs(agora - ALVO_FAROL) / 2) - (agora - chegada) / 8;
     const preco = ponto.gratuito ? 0 : ponto.precoPorPessoa ?? null;
     paradas.push({ tipo: 'atracao', pontoId: ponto.id, localId: ponto.id, nome: ponto.nome, latitude: ponto.latitude, longitude: ponto.longitude,
+      imagemUrl: ponto.imagemUrl ?? null, categorias: ponto.categorias ?? [], dicas: ponto.dicas ?? null, perfilHorario: perfil,
+      esperaMinutos: agora - chegada,
       inicio: hora(agora), fim: hora(agora + duracao), duracaoMinutos: duracao,
       duracaoEstimada: true, custoPorPessoa: preco, custoGrupo: preco == null ? null : dinheiro(preco * pedido.pessoas) });
     agora += duracao;
     atual = ponto;
   }
   if (incluirAlmoco && !alimentado && !almocar(ordem.at(-1))) return null;
-  return { paradas, trechos, horaInicio: pedido.horaInicio, horaFim: hora(agora), minutosLivres: fim - agora };
+  return { agenda: { paradas, trechos, horaInicio: pedido.horaInicio, horaFim: hora(agora), minutosLivres: fim - agora }, qualidadeHorario };
 }
 
 // Beam search: compara sequências de até 5 visitas e mantém as 24 melhores
@@ -69,11 +88,13 @@ function programar(ordem, pedido, roteador) {
 export function planejarRoteiro(pontos, pedido, roteador, recomendacao = null) {
   if (pontos.length > 150) throw falhaRoteiro('Catálogo acima do limite de 150 pontos para este planejador.', 422);
   const catalogo = new Map(pontos.map(p => [p.id, p]));
+  const perfis = new Map(pontos.map(p => [p.id, perfilHorario(p)]));
   for (const id of pedido.pontosObrigatorios) {
     if (!catalogo.has(id)) throw falhaRoteiro(`Ponto obrigatório inexistente: ${id}.`);
     if (!coordenadasValidas(catalogo.get(id))) throw falhaRoteiro(`Ponto obrigatório sem coordenadas válidas: ${id}.`, 422);
   }
   const interesses = new Set(pedido.interesses.map(categoria));
+  const permiteFimDeTarde = minutos(pedido.horaFim) > ALVO_FAROL;
   const obrigatorios = new Set(pedido.pontosObrigatorios);
   const usados = new Set(), dias = [];
   const validos = pontos.filter(coordenadasValidas);
@@ -89,18 +110,26 @@ export function planejarRoteiro(pontos, pedido, roteador, recomendacao = null) {
         for (const p of restantes) {
           if (estado.ordem.some(x => x.id === p.id)) continue;
           const ordem = [...estado.ordem, p];
-          const agenda = programar(ordem, pedido, roteador);
-          if (!agenda) continue;
+          const normal = programar(ordem, pedido, roteador, perfis);
+          const farol = permiteFimDeTarde ? ordem.find(x => perfis.get(x.id) === 'fimDeTarde') : null;
+          // Testa o Farol no final mesmo quando ele entrou cedo na sequência da busca.
+          const ordemFimDeTarde = farol && [...ordem.filter(x => x !== farol), farol];
+          const fimDeTarde = ordemFimDeTarde && programar(ordemFimDeTarde, pedido, roteador, perfis, true);
+          if (!normal && !fimDeTarde) continue;
           const obrig = ordem.filter(x => obrigatorios.has(x.id)).length;
           const afinidade = ordem.reduce((s, x) => s + (x.categorias || []).filter(c => interesses.has(categoria(c))).length, 0);
-          const deslocamento = agenda.trechos.reduce((s, t) => s + t.duracaoMinutos, 0);
           const preferencia = recomendacao
             ? ordem.reduce((s, x) => s + recomendacao.scores[x.id] * 30, 0)
             : afinidade * 100;
-          const score = obrig * 10000 + preferencia + ordem.length * 40 - deslocamento;
-          const novo = { ordem, agenda, score };
-          proximos.push(novo);
-          if (obrig >= minObrigatorios && (!melhor || score > melhor.score)) melhor = novo;
+          const pontuar = ({ agenda, qualidadeHorario }) => obrig * 10000 + preferencia + ordem.length * 40
+            + qualidadeHorario - agenda.trechos.reduce((s, t) => s + t.duracaoMinutos, 0);
+          const melhorHorario = fimDeTarde && (!normal || pontuar(fimDeTarde) > pontuar(normal)) ? fimDeTarde : normal;
+          const { agenda } = melhorHorario;
+          const score = pontuar(melhorHorario);
+          proximos.push({ ordem, score });
+          if (obrig >= minObrigatorios && (!melhor || score > melhor.score)) {
+            melhor = { ordem: melhorHorario === fimDeTarde ? ordemFimDeTarde : ordem, agenda, score };
+          }
         }
       }
       beam = proximos.sort((a, b) => b.score - a.score).slice(0, 24);
