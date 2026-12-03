@@ -5,6 +5,7 @@ import { coordenadasValidas, falhaRoteiro, validarPedido } from './roteiroValida
 import { criarRoteador } from './roteiroRouting.js';
 import { planejarRoteiro } from './roteiroPlanner.js';
 import { recomendarPontos } from './roteiroML.js';
+import { buscarRestaurantes, recomendarRestaurantes } from './restaurantesService.js';
 
 export async function gerarESalvarRoteiro(usuario, body) {
   const parametros = validarPedido(body);
@@ -17,6 +18,15 @@ export async function gerarESalvarRoteiro(usuario, body) {
   const roteador = await criarRoteador(locais, parametros.transporte);
   const recomendacao = await recomendarPontos(pontos, parametros);
   const plano = planejarRoteiro(pontos, parametros, roteador, recomendacao);
+  const catalogo = await buscarRestaurantes().catch(() => []);
+  const paradas = plano.dias.flatMap(d => d.paradas);
+  const almocos = paradas.filter(p => p.tipo === 'almoco').length;
+  const visitas = paradas.filter(p => p.tipo !== 'almoco').reduce((s,p) => s + (p.custoGrupo ?? 0), 0);
+  const limite = parametros.orcamento == null ? null : Math.max(0, (parametros.orcamento - visitas) / Math.max(1, almocos) / parametros.pessoas);
+  plano.orcamento = parametros.orcamento;
+  for (const dia of plano.dias) dia.paradas.forEach((p,i) => {
+    if (p.tipo === 'almoco') p.restaurantes = recomendarRestaurantes(catalogo, dia.paradas[i-1], dia.paradas[i+1], limite);
+  });
   // Concorrência limitada: no máximo 3 consultas de geometria de cada vez.
   const trechos = plano.dias.flatMap(d => d.trechos);
   for (let i = 0; i < trechos.length; i += 3) {

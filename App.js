@@ -1,4 +1,5 @@
 import express from 'express';
+import { buscarRestaurantes } from './services/restaurantesService.js';
 import userRouter from './routes/userRoutes.js';
 import pontosRouter from './routes/pontosRoutes.js';
 import roteiroRouter from './routes/roteiroRoutes.js';
@@ -47,6 +48,7 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.json());
 app.use('/api/users',userRouter);
 app.use('/api/pontos', pontosRouter);
+app.get('/api/restaurantes', async (req, res) => res.json({ success: true, restaurantes: await buscarRestaurantes() }));
 app.use('/api/roteiros', roteiroRouter);
 
 //Errors

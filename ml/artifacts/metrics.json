@@ -1,7 +1,7 @@
 {
   "versao": 1,
   "modelo": "RandomForestRegressor",
-  "treinadoEm": "2026-12-01T23:41:44.746650+00:00",
+  "treinadoEm": "2026-12-02T23:30:31.041560+00:00",
   "origemTreinamento": "sintetica_politica_inicial",
   "atributos": [
     "afinidade",
@@ -15,7 +15,7 @@
   "amostrasTeste": 1200,
   "mae": 0.10408541998217599,
   "r2": 0.9794084267810443,
-  "python": "3.12.16",
+  "python": "3.13.17",
   "scikitLearn": "1.9.1",
   "limitacao": "Métricas sintéticas não comprovam qualidade com usuários reais."
 }
